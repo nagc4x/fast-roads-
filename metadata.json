@@ -1,0 +1,6 @@
+{
+  "name": "FAST ROADS",
+  "description": "Find your road. Feel the drive. An endless procedural 3D scenic driving simulator with realistic vehicle physics, dynamic biomes, weather, and day-night cycles.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
