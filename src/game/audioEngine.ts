@@ -213,9 +213,16 @@ export class AudioEngine {
     const osc = this.ctx.createOscillator();
     const g = this.ctx.createGain();
     osc.type = type === 'rail' ? 'triangle' : 'sine';
-    const startFreq = type === 'rail' ? 210 : type === 'wall' || type === 'rock' ? 125 : 145;
-    const endFreq = type === 'rail' ? 92 : 34;
-    const dur = type === 'rail' ? 0.24 : 0.16;
+    const startFreq =
+      type === 'rail'
+        ? 210
+        : type === 'fence'
+        ? 168
+        : type === 'wall' || type === 'rock'
+        ? 125
+        : 145;
+    const endFreq = type === 'rail' ? 92 : type === 'fence' ? 48 : 34;
+    const dur = type === 'rail' ? 0.24 : type === 'fence' ? 0.18 : 0.16;
     osc.frequency.setValueAtTime(startFreq, now);
     osc.frequency.exponentialRampToValueAtTime(endFreq, now + dur);
     g.gain.setValueAtTime(0.38 * gainScale, now);
@@ -225,8 +232,9 @@ export class AudioEngine {
     osc.start(now);
     osc.stop(now + dur + 0.02);
 
-    // 2. Short material noise burst (crunch for stone/bark, bright clang for steel rail)
-    const bufLen = Math.floor(this.ctx.sampleRate * (type === 'rail' ? 0.2 : 0.14));
+    // 2. Short material noise burst (crunch for stone/bark/wood, bright clang for steel rail)
+    const noiseDur = type === 'rail' ? 0.2 : type === 'fence' ? 0.17 : 0.14;
+    const bufLen = Math.floor(this.ctx.sampleRate * noiseDur);
     const nBuf = this.ctx.createBuffer(1, bufLen, this.ctx.sampleRate);
     const data = nBuf.getChannelData(0);
     for (let i = 0; i < bufLen; i++) {
@@ -235,12 +243,19 @@ export class AudioEngine {
     const noise = this.ctx.createBufferSource();
     noise.buffer = nBuf;
     const filter = this.ctx.createBiquadFilter();
-    filter.type = type === 'rail' ? 'bandpass' : 'lowpass';
-    filter.frequency.value = type === 'rail' ? 1450 : type === 'wall' || type === 'rock' ? 680 : 420;
-    filter.Q.value = type === 'rail' ? 3.2 : 0.9;
+    filter.type = type === 'rail' || type === 'fence' ? 'bandpass' : 'lowpass';
+    filter.frequency.value =
+      type === 'rail'
+        ? 1450
+        : type === 'fence'
+        ? 620
+        : type === 'wall' || type === 'rock'
+        ? 680
+        : 420;
+    filter.Q.value = type === 'rail' ? 3.2 : type === 'fence' ? 1.8 : 0.9;
     const ng = this.ctx.createGain();
     ng.gain.setValueAtTime(0.45 * gainScale, now);
-    ng.gain.exponentialRampToValueAtTime(0.001, now + (type === 'rail' ? 0.2 : 0.14));
+    ng.gain.exponentialRampToValueAtTime(0.001, now + noiseDur);
     noise.connect(filter);
     filter.connect(ng);
     ng.connect(this.masterGain);

@@ -22,15 +22,16 @@ import {
   type WheelStyleId,
 } from '../game/types';
 
+type TabId = 'drive' | 'world' | 'atmosphere' | 'system';
+
 interface SettingsDrawerProps {
   settings: GameSettings;
+  initialTab?: TabId;
   onUpdate: (patch: Partial<GameSettings>) => void;
   onUpdateCustom: (patch: Partial<GameSettings['customization']>) => void;
   onClose: () => void;
   onReturnTitle: () => void;
 }
-
-type TabId = 'drive' | 'world' | 'atmosphere' | 'system';
 
 const VEHICLE_LIST = Object.values(VEHICLE_SPECS);
 const BIOME_LIST = Object.values(BIOME_CONFIGS);
@@ -84,12 +85,13 @@ const CAMERAS: Array<{ id: CameraModeId; label: string }> = [
 
 export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   settings,
+  initialTab = 'drive',
   onUpdate,
   onUpdateCustom,
   onClose,
   onReturnTitle,
 }) => {
-  const [tab, setTab] = useState<TabId>('drive');
+  const [tab, setTab] = useState<TabId>(initialTab);
   const [seedInput, setSeedInput] = useState(settings.worldSeed);
 
   const applySeed = () => {

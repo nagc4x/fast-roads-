@@ -142,6 +142,7 @@ export interface HudTelemetry {
   timeHour: number;
   fps: number;
   slipRatio: number;
+  avgSpeedKmh?: number;
   curvePreview?: Array<[number, number]>;
 }
 

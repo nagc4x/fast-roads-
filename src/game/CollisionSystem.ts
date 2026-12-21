@@ -6,7 +6,7 @@
 import { clamp } from './noise';
 import type { ClosestRoadResult, ProceduralRoadWorld } from './roadMath';
 
-export type ObstacleKind = 'none' | 'tree' | 'wall' | 'rail' | 'rock' | 'post';
+export type ObstacleKind = 'none' | 'tree' | 'wall' | 'fence' | 'rail' | 'rock' | 'post';
 
 export interface CircleObstacle {
   kind: 'tree' | 'rock' | 'post';
@@ -16,7 +16,7 @@ export interface CircleObstacle {
 }
 
 export interface SegmentObstacle {
-  kind: 'wall' | 'rail';
+  kind: 'wall' | 'fence' | 'rail';
   ax: number;
   az: number;
   bx: number;
@@ -60,6 +60,7 @@ const MATERIAL_PROPS: Record<
 > = {
   tree: { restitution: 0.28, friction: 0.30 },
   wall: { restitution: 0.14, friction: 0.32 },
+  fence: { restitution: 0.24, friction: 0.28 },
   rail: { restitution: 0.34, friction: 0.14 },
   rock: { restitution: 0.22, friction: 0.38 },
   post: { restitution: 0.20, friction: 0.22 },

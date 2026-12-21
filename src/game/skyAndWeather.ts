@@ -345,25 +345,30 @@ export class SkyAndWeatherSystem {
     const hDusk = new THREE.Color('#f5e8a8');
 
     const goldenHour = Math.exp(-Math.pow((hour - 16.9) / 2.2, 2));
+    const sunsetRose = Math.exp(-Math.pow((hour - 18.6) / 1.15, 2));
     this.currentPalette.zenith
       .copy(zNight)
       .lerp(zDay, isDay)
-      .lerp(zDusk, Math.max(dusk * 0.52, goldenHour * 0.88));
+      .lerp(zDusk, Math.max(dusk * 0.52, goldenHour * 0.88))
+      .lerp(new THREE.Color('#9ea4c2'), sunsetRose * 0.72);
     const midSky = mNight
       .clone()
       .lerp(mDay, isDay)
-      .lerp(mDusk, Math.max(dusk * 0.58, goldenHour * 0.88));
+      .lerp(mDusk, Math.max(dusk * 0.58, goldenHour * 0.88))
+      .lerp(new THREE.Color('#f0c2bc'), sunsetRose * 0.82);
     this.currentPalette.horizon
       .copy(hNight)
       .lerp(hDay, isDay)
-      .lerp(hDusk, Math.max(dusk * 0.68, goldenHour * 0.9));
+      .lerp(hDusk, Math.max(dusk * 0.68, goldenHour * 0.9))
+      .lerp(new THREE.Color('#ffe0c4'), sunsetRose * 0.9);
     this.currentPalette.sunColor
       .set('#fff4dc')
       .lerp(new THREE.Color('#ffe2a3'), goldenHour * 0.55)
-      .lerp(new THREE.Color('#ffb470'), dusk * 0.42);
+      .lerp(new THREE.Color('#ffd8bc'), Math.max(dusk * 0.42, sunsetRose * 0.68));
     this.currentPalette.cloudTint
       .set('#f8f7f0')
       .lerp(new THREE.Color('#fff2cb'), Math.max(dusk * 0.45, goldenHour * 0.42))
+      .lerp(new THREE.Color('#ffd6cc'), sunsetRose * 0.94)
       .lerp(new THREE.Color('#3a4961'), (1 - isDay) * 0.8);
 
     // Low warm side-right sun direction so rolling hills stay sculpted and top-right HUD stays legible
@@ -372,18 +377,18 @@ export class SkyAndWeatherSystem {
     // Weather adjustments
     let fogMult = 1.0;
     let lightMult = 1.0;
-    let cloudOp = goldenHour > 0.35 ? 0.12 : 0.3;
+    let cloudOp = sunsetRose > 0.35 ? 0.58 : goldenHour > 0.35 ? 0.12 : 0.3;
     if (weather === 'cloudy') {
       cloudOp = 0.72;
       lightMult = 0.85;
       fogMult = 1.15;
     } else if (weather === 'overcast') {
-      cloudOp = 0.9;
-      lightMult = 0.65;
-      fogMult = 1.4;
-      this.currentPalette.zenith.lerp(new THREE.Color('#6f7b87'), 0.6);
-      midSky.lerp(new THREE.Color('#86929d'), 0.58);
-      this.currentPalette.horizon.lerp(new THREE.Color('#95a0aa'), 0.55);
+      cloudOp = 0.94;
+      lightMult = 0.72;
+      fogMult = 1.32;
+      this.currentPalette.zenith.lerp(new THREE.Color('#6a7b8c'), 0.68);
+      midSky.lerp(new THREE.Color('#8e9fae'), 0.65);
+      this.currentPalette.horizon.lerp(new THREE.Color('#aebbc7'), 0.62);
     } else if (weather === 'rain' || weather === 'heavy_rain') {
       const heavy = weather === 'heavy_rain';
       cloudOp = 0.94;

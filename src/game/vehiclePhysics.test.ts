@@ -407,7 +407,7 @@ test('dry-stone wall segment prevents tunneling and reflects lateral velocity', 
 });
 
 test('steel W-beam guardrail deflects car cleanly with lower friction than stone wall', () => {
-  const makeRailBody = (kind: 'rail' | 'wall') => {
+  const makeRailBody = (kind: 'rail' | 'fence' | 'wall') => {
     const obs = new ObstacleRegistry();
     obs.setChunk(0, {
       circles: [],
@@ -430,15 +430,20 @@ test('steel W-beam guardrail deflects car cleanly with lower friction than stone
   };
 
   const rail = makeRailBody('rail');
+  const fence = makeRailBody('fence');
   const wall = makeRailBody('wall');
 
   assert.equal(rail.ev.hit, true);
   assert.equal(rail.ev.type, 'rail');
+  assert.equal(fence.ev.hit, true);
+  assert.equal(fence.ev.type, 'fence');
   assert.ok(rail.rb.x >= -1.1 + 0.24 + rail.rb.width * 0.46 - 0.02);
+  assert.ok(fence.rb.x >= -1.1 + 0.24 + fence.rb.width * 0.46 - 0.02);
   assert.ok(rail.rb.vz < 0, 'Guardrail must bounce car back toward asphalt');
+  assert.ok(fence.rb.vz < 0, 'Wooden fence must bounce car back toward asphalt');
   assert.ok(
-    rail.rb.vx > wall.rb.vx,
-    `Steel guardrail (${rail.rb.vx.toFixed(2)}) should slide smoother than stone wall (${wall.rb.vx.toFixed(2)})`
+    rail.rb.vx > fence.rb.vx && fence.rb.vx > wall.rb.vx,
+    `Expected rail (${rail.rb.vx.toFixed(2)}) > fence (${fence.rb.vx.toFixed(2)}) > wall (${wall.rb.vx.toFixed(2)})`
   );
 });
 

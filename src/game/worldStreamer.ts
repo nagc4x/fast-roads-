@@ -259,6 +259,9 @@ export class WorldStreamer {
   private readonly flowerYellowMat: THREE.MeshStandardMaterial;
   private readonly flowerPurpleMat: THREE.MeshStandardMaterial;
   private readonly flowerWhiteMat: THREE.MeshStandardMaterial;
+  private readonly woodFenceMat: THREE.MeshStandardMaterial;
+  private readonly chevronLeftMat: THREE.MeshStandardMaterial;
+  private readonly chevronRightMat: THREE.MeshStandardMaterial;
 
   // Shared reusable prop geometries
   private readonly birchTrunkGeo: THREE.BufferGeometry;
@@ -273,6 +276,9 @@ export class WorldStreamer {
   private readonly pillarGeo: THREE.BoxGeometry;
   private readonly markerGeo: THREE.BoxGeometry;
   private readonly markerCapGeo: THREE.BoxGeometry;
+  private readonly woodPostGeo: THREE.BoxGeometry;
+  private readonly chevronPostGeo: THREE.BoxGeometry;
+  private readonly chevronSignGeo: THREE.BoxGeometry;
 
   private world: ProceduralRoadWorld;
   private season: SeasonId;
@@ -468,6 +474,33 @@ export class WorldStreamer {
     this.markerGeo.translate(0, 0.44, 0);
     this.markerCapGeo = new THREE.BoxGeometry(0.115, 0.16, 0.065);
     this.markerCapGeo.translate(0, 0.76, 0);
+
+    this.woodFenceMat = new THREE.MeshStandardMaterial({
+      color: 0xc2aa8c,
+      map: textures.woodFenceMap,
+      roughness: 0.94,
+      metalness: 0.0,
+      envMapIntensity: 0.06,
+      side: THREE.DoubleSide,
+    });
+    this.chevronLeftMat = new THREE.MeshStandardMaterial({
+      map: textures.chevronLeftMap,
+      roughness: 0.45,
+      metalness: 0.12,
+      envMapIntensity: 0.22,
+    });
+    this.chevronRightMat = new THREE.MeshStandardMaterial({
+      map: textures.chevronRightMap,
+      roughness: 0.45,
+      metalness: 0.12,
+      envMapIntensity: 0.22,
+    });
+    this.woodPostGeo = new THREE.BoxGeometry(0.15, 1.18, 0.15);
+    this.woodPostGeo.translate(0, 0.56, 0);
+    this.chevronPostGeo = new THREE.BoxGeometry(0.08, 1.48, 0.08);
+    this.chevronPostGeo.translate(0, 0.72, 0);
+    this.chevronSignGeo = new THREE.BoxGeometry(0.68, 0.68, 0.05);
+    this.chevronSignGeo.translate(0, 1.28, 0);
   }
 
   applyWeatherSurface(weather: WeatherId): void {
@@ -652,6 +685,55 @@ export class WorldStreamer {
     return geo;
   }
 
+  /**
+   * Builds weathered timber horizontal planks for a 2-rail wooden country fence (steam_1.jpg / steam_4.jpg / yt_2.jpg).
+   */
+  private buildWoodFenceRailsRibbon(
+    samples: ReturnType<ProceduralRoadWorld['sampleAt']>[],
+    side: -1 | 1,
+    offsetExtra: number
+  ): THREE.BufferGeometry {
+    const verts: number[] = [];
+    const uvs: number[] = [];
+    const indices: number[] = [];
+    const railBands: Array<[number, number]> = [
+      [0.44, 0.59],
+      [0.80, 0.96],
+    ];
+    const thick = 0.045 * side;
+    let vBase = 0;
+
+    for (const [yBot, yTop] of railBands) {
+      const startBase = vBase;
+      for (let i = 0; i < samples.length; i++) {
+        const sp = samples[i];
+        const lat = side * (sp.width * 0.5 + offsetExtra);
+        const bx = sp.x + sp.rx * lat;
+        const wz = sp.z + sp.rz * lat;
+        const by = this.world.getBlendedHeight(sp, lat, bx, wz);
+        const ox = bx - sp.rx * thick;
+        const oz = wz - sp.rz * thick;
+        // Road-facing plank strip (bottom, top)
+        verts.push(ox, by + yBot, oz, ox, by + yTop, oz);
+        const u = (i / Math.max(1, samples.length - 1)) * 6;
+        uvs.push(u, 0, u, 1);
+        vBase += 2;
+      }
+      for (let i = 0; i < samples.length - 1; i++) {
+        const a = startBase + i * 2;
+        const b = a + 2;
+        indices.push(a, b, b + 1, a, b + 1, a + 1);
+      }
+    }
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    geo.setIndex(indices);
+    geo.computeVertexNormals();
+    return geo;
+  }
+
   private buildChunk(chunkIndex: number): WorldChunk {
     const group = new THREE.Group();
     const disposables: Array<{ dispose: () => void }> = [];
@@ -808,14 +890,22 @@ export class WorldStreamer {
     group.add(tMesh);
     disposables.push(tGeo);
 
-    // 3. Dry-Stone Countryside Walls (solid physical obstacles + rustic pillars + distant patchwork walls!)
-    const midCurv = Math.abs(samples[Math.floor(segs / 2)].curvature);
+    // 3. Dry-Stone Countryside Walls & Weathered Wooden Post-and-Rail Fences (solid physical obstacles!)
+    const midCurv = samples[Math.floor(segs / 2)].curvature;
+    const absMidCurv = Math.abs(midCurv);
     const showSpringRail = this.season === 'spring' && biome.id === 'green_hills' && (chunkIndex === 0 || chunkIndex % 2 === 1);
-    const showRail = biome.hasOcean || midCurv > 0.0056 || showSpringRail;
+    const showWoodFence =
+      biome.id === 'green_hills' &&
+      !showSpringRail &&
+      (chunkIndex === 1 || chunkIndex % 3 === 2 || (absMidCurv > 0.0038 && chunkIndex % 2 === 1));
+    const showRail = biome.hasOcean || (absMidCurv > 0.0056 && !showWoodFence) || showSpringRail;
 
     if (biome.id === 'green_hills' || biome.id === 'mountain') {
-      const hasLeftWall = !showSpringRail && (chunkIndex === 0 || chunkIndex % 2 === 0 || midCurv > 0.0042);
-      const hasRightWall = chunkIndex % 3 === 1 && !showRail;
+      const hasLeftWall =
+        !showSpringRail &&
+        !showWoodFence &&
+        (chunkIndex === 0 || chunkIndex % 2 === 0 || absMidCurv > 0.0042);
+      const hasRightWall = chunkIndex % 3 === 1 && !showRail && !showWoodFence;
       const wallPillarMats: THREE.Matrix4[] = [];
 
       const registerWall = (side: -1 | 1, offsetExtra: number, height: number) => {
@@ -883,6 +973,88 @@ export class WorldStreamer {
           group.add(fMesh);
           disposables.push(fGeo);
         }
+      }
+    }
+
+    // 3b. Weathered Wooden Post-and-Rail Country Fences (steam_1.jpg / steam_4.jpg / yt_2.jpg)
+    if (showWoodFence) {
+      const fenceSide: -1 | 1 = midCurv > 0 ? -1 : 1;
+      const fOffset = 1.95;
+      const railsGeo = this.buildWoodFenceRailsRibbon(samples, fenceSide, fOffset);
+      const railsMesh = new THREE.Mesh(railsGeo, this.woodFenceMat);
+      railsMesh.castShadow = !this.isSoftwareGl;
+      railsMesh.receiveShadow = true;
+      group.add(railsMesh);
+      disposables.push(railsGeo);
+
+      const postMats: THREE.Matrix4[] = [];
+      let pfx = 0;
+      let pfz = 0;
+      for (let i = 0; i < samples.length; i++) {
+        const sp = samples[i];
+        const lat = fenceSide * (sp.width * 0.5 + fOffset);
+        const fx = sp.x + sp.rx * lat;
+        const fz = sp.z + sp.rz * lat;
+        const fy = this.world.getBlendedHeight(sp, lat, fx, fz);
+        if (i > 0) {
+          chunkObstacles.segments.push({
+            kind: 'fence',
+            ax: pfx,
+            az: pfz,
+            bx: fx,
+            bz: fz,
+            halfWidth: 0.22,
+          });
+        }
+        pfx = fx;
+        pfz = fz;
+        // Square vertical timber post every step
+        this._dummy.position.set(fx, fy - 0.06, fz);
+        this._dummy.rotation.set(0, sp.heading, 0);
+        this._dummy.scale.set(1, 1, 1);
+        this._dummy.updateMatrix();
+        postMats.push(this._dummy.matrix.clone());
+      }
+      if (postMats.length > 0) {
+        const posts = new THREE.InstancedMesh(this.woodPostGeo, this.woodFenceMat, postMats.length);
+        for (let i = 0; i < postMats.length; i++) {
+          posts.setMatrixAt(i, postMats[i]);
+        }
+        posts.computeBoundingSphere();
+        group.add(posts);
+      }
+    }
+
+    // 3c. Yellow & Black Chevron Curve Warning Signs (< / >) on sharper curves (steam_4.jpg!)
+    if ((biome.id === 'green_hills' || biome.id === 'mountain' || biome.id === 'coastal') && absMidCurv > 0.0036) {
+      const outsideSide: -1 | 1 = midCurv > 0 ? -1 : 1;
+      const chevMat = midCurv > 0 ? this.chevronRightMat : this.chevronLeftMat;
+      const sOff = 2.65;
+      const signMats: THREE.Matrix4[] = [];
+      for (let i = 2; i < samples.length - 1; i += Math.max(4, Math.floor(segs / 3))) {
+        const sp = samples[i];
+        const lat = outsideSide * (sp.width * 0.5 + sOff);
+        const sx = sp.x + sp.rx * lat;
+        const sz = sp.z + sp.rz * lat;
+        const sy = this.world.getBlendedHeight(sp, lat, sx, sz);
+        this._dummy.position.set(sx, sy - 0.04, sz);
+        // Face slightly toward oncoming driver
+        this._dummy.rotation.set(0, sp.heading + (outsideSide < 0 ? 0.25 : -0.25), 0);
+        this._dummy.scale.set(1, 1, 1);
+        this._dummy.updateMatrix();
+        signMats.push(this._dummy.matrix.clone());
+        chunkObstacles.circles.push({ kind: 'post', x: sx, z: sz, radius: 0.14 });
+      }
+      if (signMats.length > 0) {
+        const posts = new THREE.InstancedMesh(this.chevronPostGeo, this.postMat, signMats.length);
+        const signs = new THREE.InstancedMesh(this.chevronSignGeo, chevMat, signMats.length);
+        for (let i = 0; i < signMats.length; i++) {
+          posts.setMatrixAt(i, signMats[i]);
+          signs.setMatrixAt(i, signMats[i]);
+        }
+        posts.computeBoundingSphere();
+        signs.computeBoundingSphere();
+        group.add(posts, signs);
       }
     }
 
@@ -1262,5 +1434,11 @@ export class WorldStreamer {
     this.pillarGeo.dispose();
     this.markerGeo.dispose();
     this.markerCapGeo.dispose();
+    this.woodFenceMat.dispose();
+    this.chevronLeftMat.dispose();
+    this.chevronRightMat.dispose();
+    this.woodPostGeo.dispose();
+    this.chevronPostGeo.dispose();
+    this.chevronSignGeo.dispose();
   }
 }

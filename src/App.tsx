@@ -53,6 +53,7 @@ export default function App() {
   const [gameState, setGameState] = useState<GameState>(() => getInitialGameState());
   const [telemetry, setTelemetry] = useState<HudTelemetry>(INITIAL_TELEMETRY);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsTab, setSettingsTab] = useState<'drive' | 'world' | 'atmosphere' | 'system'>('drive');
   const [contextLost, setContextLost] = useState(false);
 
   const updateSettings = useCallback((patch: Partial<GameSettings>) => {
@@ -121,7 +122,8 @@ export default function App() {
     engineRef.current?.setGameState('playing');
   }, []);
 
-  const handleOpenSettings = useCallback(() => {
+  const handleOpenSettings = useCallback((tab?: 'drive' | 'world' | 'atmosphere' | 'system') => {
+    if (tab) setSettingsTab(tab);
     setSettingsOpen(true);
     if (gameState === 'playing') {
       engineRef.current?.setGameState('paused');
@@ -232,6 +234,7 @@ export default function App() {
       {settingsOpen && (
         <SettingsDrawer
           settings={settings}
+          initialTab={settingsTab}
           onUpdate={updateSettings}
           onUpdateCustom={updateCustom}
           onClose={handleCloseSettings}

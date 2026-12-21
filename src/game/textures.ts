@@ -23,6 +23,9 @@ export interface ProceduralTexturePack {
   wildflowerCardPurple: THREE.CanvasTexture;
   wildflowerCardWhite: THREE.CanvasTexture;
   contactShadow: THREE.CanvasTexture;
+  woodFenceMap: THREE.CanvasTexture;
+  chevronLeftMap: THREE.CanvasTexture;
+  chevronRightMap: THREE.CanvasTexture;
   dispose: () => void;
 }
 
@@ -604,6 +607,73 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   const contactShadow = new THREE.CanvasTexture(cc);
   contactShadow.colorSpace = THREE.SRGBColorSpace;
 
+  // 14. Weathered Dark-Timber Country Fence Texture (matches Slow Roads PC wooden post-and-rail fences!)
+  const [fc, fctx] = makeCanvas(512, 128);
+  const randF = seededRand(8811);
+  fctx.fillStyle = '#4e3c29';
+  fctx.fillRect(0, 0, 512, 128);
+  for (let i = 0; i < 1600; i++) {
+    const y = Math.floor(randF() * 128);
+    const x = Math.floor(randF() * 512);
+    const len = 18 + randF() * 88;
+    const tone = randF();
+    fctx.fillStyle =
+      tone > 0.65
+        ? 'rgba(116,92,62,0.28)'
+        : tone > 0.3
+        ? 'rgba(54,40,26,0.34)'
+        : 'rgba(148,128,96,0.16)';
+    fctx.fillRect(x, y, len, 1 + Math.floor(randF() * 2));
+  }
+  // Subtle wood plank knots & weather staining near bottom edge
+  for (let k = 0; k < 8; k++) {
+    fctx.fillStyle = 'rgba(34,25,16,0.36)';
+    fctx.beginPath();
+    fctx.ellipse(randF() * 512, randF() * 128, 8 + randF() * 12, 3 + randF() * 4, 0, 0, Math.PI * 2);
+    fctx.fill();
+  }
+  const woodFenceMap = new THREE.CanvasTexture(fc);
+  woodFenceMap.wrapS = THREE.RepeatWrapping;
+  woodFenceMap.wrapT = THREE.RepeatWrapping;
+  woodFenceMap.repeat.set(3, 1);
+  woodFenceMap.colorSpace = THREE.SRGBColorSpace;
+
+  // 15. Yellow & Black Chevron Curve Warning Sign (< / >) matching Slow Roads PC sunset shot
+  const buildChevronTex = (pointLeft: boolean): THREE.CanvasTexture => {
+    const [sc, sctx] = makeCanvas(256, 256);
+    sctx.fillStyle = '#f2c81b';
+    sctx.fillRect(0, 0, 256, 256);
+    // Subtle dark border trim
+    sctx.strokeStyle = '#181816';
+    sctx.lineWidth = 10;
+    sctx.strokeRect(5, 5, 246, 246);
+    // Bold crisp black chevron arrow
+    sctx.fillStyle = '#141412';
+    sctx.beginPath();
+    if (pointLeft) {
+      sctx.moveTo(188, 22);
+      sctx.lineTo(106, 22);
+      sctx.lineTo(28, 128);
+      sctx.lineTo(106, 234);
+      sctx.lineTo(188, 234);
+      sctx.lineTo(110, 128);
+    } else {
+      sctx.moveTo(68, 22);
+      sctx.lineTo(150, 22);
+      sctx.lineTo(228, 128);
+      sctx.lineTo(150, 234);
+      sctx.lineTo(68, 234);
+      sctx.lineTo(146, 128);
+    }
+    sctx.closePath();
+    sctx.fill();
+    const tex = new THREE.CanvasTexture(sc);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  };
+  const chevronLeftMap = buildChevronTex(true);
+  const chevronRightMap = buildChevronTex(false);
+
   return {
     roadMap,
     roadBump,
@@ -622,6 +692,9 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
     wildflowerCardPurple,
     wildflowerCardWhite,
     contactShadow,
+    woodFenceMap,
+    chevronLeftMap,
+    chevronRightMap,
     dispose: () => {
       roadMap.dispose();
       roadBump.dispose();
@@ -640,6 +713,9 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
       wildflowerCardPurple.dispose();
       wildflowerCardWhite.dispose();
       contactShadow.dispose();
+      woodFenceMap.dispose();
+      chevronLeftMap.dispose();
+      chevronRightMap.dispose();
     },
   };
 }

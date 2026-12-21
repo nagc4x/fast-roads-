@@ -37,6 +37,7 @@ export interface VehicleRig {
   cockpitGroup: THREE.Group;
   cabinGlassMesh: THREE.Object3D | null;
   contactShadowMesh: THREE.Mesh;
+  updateCluster: (speedKmh: number, rpmRatio: number, gearLabel: string) => void;
   dispose: () => void;
 }
 
@@ -716,6 +717,52 @@ function buildHeroCoupeBody(
   diffMesh.position.set(0, 0.25, -halfL - 0.056);
   body.add(diffMesh);
 
+  // Subtle circular chrome/dark emblem badge centered between taillights (steam_1.jpg / steam_4.jpg)
+  const emblemRing = new THREE.Mesh(
+    new THREE.TorusGeometry(0.044, 0.009, 8, 24),
+    new THREE.MeshStandardMaterial({ color: 0x383c42, metalness: 0.78, roughness: 0.25 })
+  );
+  emblemRing.position.set(0, 0.675, -halfL - 0.094);
+  body.add(emblemRing);
+  const emblemBar = new THREE.Mesh(
+    new THREE.BoxGeometry(0.072, 0.009, 0.008),
+    new THREE.MeshStandardMaterial({ color: 0xd8dde2, metalness: 0.85, roughness: 0.2 })
+  );
+  emblemBar.position.set(0, 0.675, -halfL - 0.095);
+  emblemBar.rotation.z = -0.32;
+  body.add(emblemBar);
+
+  // Crisp UK-style yellow rear license plate centered above rear diffuser arch (steam_4.jpg / yt_1.jpg)
+  const plateCanvas = document.createElement('canvas');
+  plateCanvas.width = 512;
+  plateCanvas.height = 112;
+  const pctx = plateCanvas.getContext('2d')!;
+  pctx.fillStyle = '#efc319';
+  pctx.fillRect(0, 0, 512, 112);
+  pctx.strokeStyle = '#1c1b18';
+  pctx.lineWidth = 8;
+  pctx.strokeRect(4, 4, 504, 104);
+  pctx.fillStyle = '#161614';
+  pctx.font = 'bold 74px ui-monospace, SFMono-Regular, Menlo, monospace';
+  pctx.textAlign = 'center';
+  pctx.textBaseline = 'middle';
+  pctx.fillText('FR 26 GT', 256, 58);
+  const plateTex = new THREE.CanvasTexture(plateCanvas);
+  plateTex.colorSpace = THREE.SRGBColorSpace;
+  const plateMat = new THREE.MeshStandardMaterial({
+    map: plateTex,
+    roughness: 0.42,
+    metalness: 0.06,
+    envMapIntensity: 0.15,
+  });
+  const plateFrame = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.128, 0.016), trimMat);
+  plateFrame.position.set(0, 0.435, -halfL - 0.09);
+  body.add(plateFrame);
+  const plateFace = new THREE.Mesh(new THREE.PlaneGeometry(0.535, 0.114), plateMat);
+  plateFace.rotation.y = Math.PI;
+  plateFace.position.set(0, 0.435, -halfL - 0.101);
+  body.add(plateFace);
+
   // Wide angular dark-smoked split taillights flush across upper outer corners (zero fender poke-through!)
   const tlHousingShape = new THREE.Shape();
   tlHousingShape.moveTo(0, 0.014); // inner lower angled edge
@@ -1120,6 +1167,7 @@ export function buildVehicleRig(
   const steeringWheel = new THREE.Group();
   const cockpitGroup = new THREE.Group();
   let cabinGlassMesh: THREE.Object3D | null = null;
+  let updateClusterFn: (speedKmh: number, rpmRatio: number, gearLabel: string) => void = () => {};
   body.add(cockpitGroup);
 
   if (vehicleId === 'motorcycle') {
@@ -1400,31 +1448,190 @@ export function buildVehicleRig(
       }
     }
 
-    // Cockpit dashboard & rotating steering wheel (visible inside Cockpit view)
-    const dashZ = spec.cockpitOffset[2] + 0.56;
-    const dashY = beltY + 0.04;
-    const dash = new THREE.Mesh(new THREE.BoxGeometry(spec.width * 0.78, 0.16, 0.34), interiorMat);
-    dash.position.set(0, dashY, dashZ);
-    cockpitGroup.add(dash);
+    // Detailed Two-Tone Cockpit Interior matching Slow Roads PC (yt_3.jpg)
+    const dashZ = spec.cockpitOffset[2] + 0.54;
+    const dashY = beltY + 0.085;
+    const cabinW = spec.width * 0.88;
+    const driverX = spec.cockpitOffset[0];
+    const dashDarkMat = new THREE.MeshStandardMaterial({
+      color: 0x202327,
+      roughness: 0.9,
+      metalness: 0.05,
+      envMapIntensity: 0.06,
+    });
+    const dashLightMat = new THREE.MeshStandardMaterial({
+      color: 0x7b8085,
+      roughness: 0.85,
+      metalness: 0.04,
+      envMapIntensity: 0.08,
+    });
+    const spokeSilverMat = new THREE.MeshStandardMaterial({
+      color: 0xc2c8ce,
+      roughness: 0.32,
+      metalness: 0.72,
+      envMapIntensity: 0.42,
+    });
 
-    const cluster = new THREE.Mesh(
-      new THREE.BoxGeometry(0.3, 0.1, 0.045),
+    // Dark matte interior cockpit floor/shelf covering the exterior white body deck inside the cabin
+    const cabinFloor = new THREE.Mesh(
+      new THREE.BoxGeometry(cabinW * 1.04, 0.04, 1.48),
+      dashDarkMat
+    );
+    cabinFloor.position.set(0, beltY + 0.042, dashZ - 0.58);
+    cockpitGroup.add(cabinFloor);
+
+    // Upper sculpted dark dashboard cowl + swept lower light-grey fascia
+    const dashTop = new THREE.Mesh(new THREE.BoxGeometry(cabinW, 0.12, 0.38), dashDarkMat);
+    dashTop.position.set(0, dashY + 0.12, dashZ + 0.04);
+    cockpitGroup.add(dashTop);
+
+    const dashLower = new THREE.Mesh(new THREE.BoxGeometry(cabinW, 0.24, 0.3), dashLightMat);
+    dashLower.position.set(0, dashY - 0.02, dashZ + 0.06);
+    cockpitGroup.add(dashLower);
+
+    // Sculpted low-profile instrument binnacle hood framing the gauges cleanly
+    const binnacle = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.128, 0.24), dashDarkMat);
+    binnacle.position.set(driverX, dashY + 0.205, dashZ - 0.05);
+    cockpitGroup.add(binnacle);
+
+    // Dark curving center console tunnel descending between front seats
+    const consoleTop = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.24, 0.68), dashDarkMat);
+    consoleTop.position.set(0.02, dashY + 0.01, dashZ - 0.22);
+    consoleTop.rotation.x = 0.22;
+    cockpitGroup.add(consoleTop);
+
+    // Left & right interior door cards (two-tone light grey panel)
+    ([-1, 1] as const).forEach((side) => {
+      const doorCard = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.44, 1.32), dashLightMat);
+      doorCard.position.set(side * (cabinW * 0.49), dashY - 0.02, dashZ - 0.56);
+      cockpitGroup.add(doorCard);
+      const doorCap = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.06, 1.32), dashDarkMat);
+      doorCap.position.set(side * (cabinW * 0.485), dashY + 0.18, dashZ - 0.56);
+      cockpitGroup.add(doorCap);
+
+      // Thick dark A-pillar framing the windshield
+      const aPillar = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.82, 0.1), dashDarkMat);
+      aPillar.position.set(side * (cabinW * 0.44), dashY + 0.46, dashZ - 0.12);
+      aPillar.rotation.x = -0.68;
+      aPillar.rotation.z = side * 0.24;
+      cockpitGroup.add(aPillar);
+    });
+
+    // Upper windshield headliner header strip
+    const header = new THREE.Mesh(new THREE.BoxGeometry(cabinW * 0.9, 0.09, 0.18), dashDarkMat);
+    header.position.set(0, dashY + 0.62, dashZ - 0.34);
+    cockpitGroup.add(header);
+
+    // Top-center interior rearview mirror (iconic yt_3.jpg framing!)
+    const rvmStem = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.075, 0.025), dashDarkMat);
+    rvmStem.position.set(0, dashY + 0.57, dashZ - 0.32);
+    cockpitGroup.add(rvmStem);
+    const rvmHousing = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.078, 0.032), dashDarkMat);
+    rvmHousing.position.set(0, dashY + 0.53, dashZ - 0.32);
+    cockpitGroup.add(rvmHousing);
+    const rvmGlass = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.255, 0.06),
       new THREE.MeshStandardMaterial({
-        color: 0x0e1318,
-        emissive: 0x3b6e8c,
-        emissiveIntensity: 0.9,
-        roughness: 0.25,
+        color: 0x7c93a3,
+        roughness: 0.12,
+        metalness: 0.85,
+        envMapIntensity: 0.9,
       })
     );
-    cluster.position.set(spec.cockpitOffset[0], dashY + 0.11, dashZ - 0.12);
-    cockpitGroup.add(cluster);
+    rvmGlass.rotation.y = Math.PI;
+    rvmGlass.position.set(0, dashY + 0.53, dashZ - 0.338);
+    cockpitGroup.add(rvmGlass);
 
-    const swRing = new THREE.Mesh(new THREE.TorusGeometry(0.145, 0.019, 8, 24), interiorMat);
+    // Live illuminated canvas instrument cluster inside binnacle
+    const clusterCanvas = document.createElement('canvas');
+    clusterCanvas.width = 512;
+    clusterCanvas.height = 192;
+    const cctx = clusterCanvas.getContext('2d')!;
+    const clusterTex = new THREE.CanvasTexture(clusterCanvas);
+    clusterTex.colorSpace = THREE.SRGBColorSpace;
+    const drawCluster = (speedKmh: number, rpmRatio: number, gearLabel: string) => {
+      cctx.fillStyle = '#090c10';
+      cctx.fillRect(0, 0, 512, 192);
+      // Left analog speedometer arc (pulled inward so rim never clips digits)
+      const spNorm = Math.min(1, Math.max(0, speedKmh / 220));
+      cctx.strokeStyle = 'rgba(190,210,225,0.22)';
+      cctx.lineWidth = 9;
+      cctx.beginPath();
+      cctx.arc(136, 102, 52, Math.PI * 0.78, Math.PI * 2.22);
+      cctx.stroke();
+      cctx.strokeStyle = '#eef4f8';
+      cctx.lineWidth = 8;
+      cctx.beginPath();
+      cctx.arc(136, 102, 52, Math.PI * 0.78, Math.PI * (0.78 + spNorm * 1.44));
+      cctx.stroke();
+      // Digital speed readout inside left dial
+      cctx.fillStyle = '#f5f7fa';
+      cctx.font = 'bold 38px ui-monospace, monospace';
+      cctx.textAlign = 'center';
+      cctx.fillText(Math.round(speedKmh).toString(), 136, 106);
+      cctx.fillStyle = 'rgba(210,222,232,0.72)';
+      cctx.font = '13px ui-monospace, monospace';
+      cctx.fillText('KM/H', 136, 129);
+      // Right analog tachometer arc
+      cctx.strokeStyle = 'rgba(190,210,225,0.22)';
+      cctx.lineWidth = 9;
+      cctx.beginPath();
+      cctx.arc(376, 102, 52, Math.PI * 0.78, Math.PI * 2.22);
+      cctx.stroke();
+      cctx.strokeStyle = rpmRatio > 0.85 ? '#f87171' : '#e5c158';
+      cctx.lineWidth = 8;
+      cctx.beginPath();
+      cctx.arc(376, 102, 52, Math.PI * 0.78, Math.PI * (0.78 + Math.min(1, Math.max(0.06, rpmRatio)) * 1.44));
+      cctx.stroke();
+      // Gear readout inside right dial
+      cctx.fillStyle = '#f5f7fa';
+      cctx.font = 'bold 42px ui-monospace, monospace';
+      cctx.fillText(gearLabel, 376, 110);
+      cctx.fillStyle = 'rgba(210,222,232,0.72)';
+      cctx.font = '13px ui-monospace, monospace';
+      cctx.fillText('GEAR', 376, 132);
+      // Center minimal RPM bar & road info
+      cctx.fillStyle = 'rgba(210,222,232,0.58)';
+      cctx.font = '14px ui-monospace, monospace';
+      cctx.fillText('FAST ROADS', 256, 74);
+      cctx.fillStyle = 'rgba(255,255,255,0.16)';
+      cctx.fillRect(216, 102, 80, 7);
+      cctx.fillStyle = rpmRatio > 0.85 ? '#f87171' : '#f3f4f6';
+      cctx.fillRect(216, 102, Math.max(4, Math.min(80, rpmRatio * 80)), 7);
+      clusterTex.needsUpdate = true;
+    };
+    drawCluster(0, 0.12, '1');
+    const clusterScreen = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.32, 0.114),
+      new THREE.MeshBasicMaterial({ map: clusterTex })
+    );
+    clusterScreen.rotation.y = Math.PI;
+    clusterScreen.position.set(driverX, dashY + 0.21, dashZ - 0.175);
+    cockpitGroup.add(clusterScreen);
+
+    // Sculpted 3-spoke brushed-silver steering wheel matching yt_3.jpg (full circle clear above floor!)
+    const swRing = new THREE.Mesh(new THREE.TorusGeometry(0.155, 0.018, 12, 36), dashDarkMat);
     steeringWheel.add(swRing);
-    steeringWheel.add(new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.025, 0.022), chromeMaterial));
-    steeringWheel.position.set(spec.cockpitOffset[0], dashY + 0.12, dashZ - 0.24);
-    steeringWheel.rotation.x = -0.24;
+    // Horizontal twin brushed-silver spokes
+    const spokeH = new THREE.Mesh(new THREE.BoxGeometry(0.285, 0.038, 0.02), spokeSilverMat);
+    steeringWheel.add(spokeH);
+    // Lower vertical brushed-silver spoke
+    const spokeV = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.148, 0.02), spokeSilverMat);
+    spokeV.position.set(0, -0.072, 0);
+    steeringWheel.add(spokeV);
+    // Central circular airbag hub with silver badge ring
+    const swHub = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.056, 0.034, 20), dashDarkMat);
+    swHub.rotation.x = Math.PI * 0.5;
+    steeringWheel.add(swHub);
+    const swEmblem = new THREE.Mesh(new THREE.TorusGeometry(0.023, 0.004, 8, 18), spokeSilverMat);
+    swEmblem.position.set(0, 0, -0.02);
+    steeringWheel.add(swEmblem);
+    steeringWheel.position.set(driverX, dashY + 0.155, dashZ - 0.34);
+    steeringWheel.rotation.x = -0.22;
     cockpitGroup.add(steeringWheel);
+
+    // Wire updateCluster hook to this build
+    updateClusterFn = drawCluster;
 
     // 4-Corner Independently Articulated Wheels [FL=0, FR=1, RL=2, RR=3]
     // Flush inside sculpted circular wheel arches with real suspension, Ackermann steer, camber & independent spin!
@@ -1512,6 +1719,7 @@ export function buildVehicleRig(
     cockpitGroup,
     cabinGlassMesh,
     contactShadowMesh,
+    updateCluster: updateClusterFn,
     dispose,
   };
 }

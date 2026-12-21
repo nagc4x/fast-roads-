@@ -23,7 +23,7 @@ import {
 interface HudProps {
   settings: GameSettings;
   telemetry: HudTelemetry;
-  onOpenSettings: () => void;
+  onOpenSettings: (tab?: 'drive' | 'world' | 'atmosphere' | 'system') => void;
   onCycleCamera: () => void;
   onToggleMute: () => void;
   onResetVehicle: () => void;
@@ -337,6 +337,45 @@ export const Hud: React.FC<HudProps> = ({
           >
             {AUTODRIVE_LABELS[settings.autodriveMode]}
           </button>
+
+          {/* Subtle Slow Roads PC bottom quick-tab bar */}
+          <div
+            className="mt-2 hidden items-center gap-5 font-mono text-[9px] tracking-[0.22em] text-stone-100/70 uppercase sm:flex"
+            style={{ textShadow: '0 1px 5px rgba(0,0,0,0.85)' }}
+          >
+            <button
+              type="button"
+              tabIndex={-1}
+              onClick={() => onOpenSettings('atmosphere')}
+              className="cursor-pointer transition-colors hover:text-white"
+            >
+              Scene
+            </button>
+            <button
+              type="button"
+              tabIndex={-1}
+              onClick={() => onOpenSettings('drive')}
+              className="cursor-pointer transition-colors hover:text-white"
+            >
+              Vehicle
+            </button>
+            <button
+              type="button"
+              tabIndex={-1}
+              onClick={() => onOpenSettings('world')}
+              className="cursor-pointer transition-colors hover:text-white"
+            >
+              World
+            </button>
+            <button
+              type="button"
+              tabIndex={-1}
+              onClick={() => onOpenSettings('system')}
+              className="cursor-pointer transition-colors hover:text-white"
+            >
+              Settings
+            </button>
+          </div>
         </div>
 
         {/* Bottom-Right: Minimal Floating Speedometer + Gear + Whisper-thin RPM Line */}
@@ -373,6 +412,20 @@ export const Hud: React.FC<HudProps> = ({
               }}
             />
           </div>
+
+          {typeof telemetry.avgSpeedKmh === 'number' && telemetry.avgSpeedKmh > 2 && (
+            <div className="mt-1.5 hidden flex-col items-end font-mono text-stone-100/80 sm:flex">
+              <span className="text-[11px] font-light tracking-wider tabular-nums">
+                {(settings.speedUnit === 'mph'
+                  ? telemetry.avgSpeedKmh * 0.621371
+                  : telemetry.avgSpeedKmh
+                ).toFixed(1)}
+              </span>
+              <span className="text-[8px] tracking-[0.2em] uppercase opacity-75">
+                {settings.speedUnit === 'mph' ? 'Avg mph' : 'Avg km/h'}
+              </span>
+            </div>
+          )}
 
           {(telemetry.offRoad || telemetry.absActive || telemetry.boosting) && (
             <div className="mt-1 flex items-center gap-2 font-mono text-[9px] tracking-[0.18em] text-amber-200 uppercase">

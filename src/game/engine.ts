@@ -92,6 +92,8 @@ export class GameEngine {
   private readonly _bodyQuat = new THREE.Quaternion();
   private camInitialized = false;
   private cameraTrauma = 0;
+  private speedSum = 0;
+  private speedSamples = 0;
   private resizeObserver: ResizeObserver;
 
   constructor(
@@ -138,7 +140,7 @@ export class GameEngine {
     const w = Math.max(1, container.clientWidth);
     const h = Math.max(1, container.clientHeight);
     this.renderer.setSize(w, h, false);
-    this.camera = new THREE.PerspectiveCamera(62, w / h, 0.15, 1100);
+    this.camera = new THREE.PerspectiveCamera(62, w / h, 0.08, 1100);
 
     // Procedural PBR textures
     this.textures = createProceduralTextures(
@@ -496,11 +498,31 @@ export class GameEngine {
     // Render frame
     this.renderer.render(this.scene, this.camera);
 
-    // Throttled HUD telemetry (<= 10Hz)
+    // Throttled HUD telemetry & cockpit cluster refresh (<= 10Hz)
     if (now - this.lastTelemetryTime > 100) {
       this.lastTelemetryTime = now;
+      const curSpeedKmh = Math.abs(this.vehicleState.vx * 3.6);
+      if (this.gameState === 'playing' && curSpeedKmh > 1) {
+        this.speedSum += curSpeedKmh;
+        this.speedSamples += 1;
+      }
+      const avgSpeedKmh = this.speedSamples > 0 ? this.speedSum / this.speedSamples : curSpeedKmh;
+      if (this.settings.cameraMode === 'cockpit') {
+        const gLabel =
+          this.vehicleState.gear === -1
+            ? 'R'
+            : this.vehicleState.gear === 0
+            ? 'N'
+            : String(this.vehicleState.gear);
+        const rpmRatio = Math.max(
+          0,
+          Math.min(1, (this.vehicleState.rpm - spec.idleRpm) / (spec.redlineRpm - spec.idleRpm))
+        );
+        this.vehicleRig.updateCluster(curSpeedKmh, rpmRatio, gLabel);
+      }
       this.callbacks.onTelemetry({
-        speedKmh: Math.abs(this.vehicleState.vx * 3.6),
+        speedKmh: curSpeedKmh,
+        avgSpeedKmh,
         rpm: Math.round(this.vehicleState.rpm),
         redlineRpm: spec.redlineRpm,
         gear: this.vehicleState.gear,
@@ -600,7 +622,7 @@ export class GameEngine {
     // Target FOV widens slightly at high speed or boost for thrilling velocity sense
     const baseFov =
       this.settings.cameraMode === 'cockpit'
-        ? 68
+        ? 72
         : this.settings.cameraMode === 'hood'
         ? 66
         : 60;
@@ -623,19 +645,18 @@ export class GameEngine {
         .set(s.x, s.y + spec.height * 0.62, s.z)
         .addScaledVector(this._forward, 18);
     } else if (this.settings.cameraMode === 'cockpit') {
-      this._bodyQuat.setFromEuler(this.vehicleRig.body.rotation);
-      this._localOffset.set(
+      // Transform local driver eye position through root (heading) + body (pitch/roll/heave) matrices
+      this.vehicleRig.root.updateMatrixWorld(true);
+      this._camDesiredPos.set(
         spec.cockpitOffset[0],
-        spec.height * 0.72 + this.settings.cameraHeight * 0.08,
-        spec.cockpitOffset[2] - 0.34
+        spec.height * 0.91 + this.settings.cameraHeight * 0.06,
+        spec.cockpitOffset[2] - 0.30
       );
-      this._localOffset.applyQuaternion(this._bodyQuat);
-      this._camDesiredPos.copy(this.vehicleRig.root.position).add(this._localOffset);
-      this._camDesiredPos.y += s.suspHeave;
+      this.vehicleRig.body.localToWorld(this._camDesiredPos);
       this._camDesiredLook
         .copy(this._camDesiredPos)
         .addScaledVector(this._forward, 24)
-        .addScaledVector(this._up, s.pitch * 18 - 1.55);
+        .addScaledVector(this._up, s.pitch * 18 - 2.15);
     } else if (this.settings.cameraMode === 'hood') {
       this._localOffset.set(
         spec.hoodOffset[0],
